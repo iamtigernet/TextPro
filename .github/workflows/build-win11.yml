@@ -62,7 +62,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          .\publish_win11\TextPro.exe --capture-screenshots win11-screenshots
+          $proc = Start-Process -FilePath ".\publish_win11\TextPro.exe" -ArgumentList "--capture-screenshots", "win11-screenshots" -Wait -PassThru
+          Write-Host "TextPro screenshot exit code: $($proc.ExitCode)"
           Get-ChildItem win11-screenshots
 
       - name: Commit UI Screenshots to Repository
