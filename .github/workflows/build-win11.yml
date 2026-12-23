@@ -1,1 +1,91 @@
+name: Build TextPro Windows 11 x64 EXE
 
+on:
+  workflow_dispatch:
+    inputs:
+      drive_file_id:
+        description: "Google Drive File ID of TextProWin11.zip"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-win11:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download & Extract Source Zip from Google Drive
+        shell: pwsh
+        env:
+          FILE_ID: ${{ github.event.inputs.drive_file_id }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:FILE_ID)) {
+            throw "drive_file_id is empty."
+          }
+          $dlHost = "drive.usercontent.google.com"
+          $dlUrl = "https://" + $dlHost + "/download?id=" + $env:FILE_ID + "&export=download&confirm=t"
+          Write-Host "Downloading TextProWin11 archive from Google Drive..."
+          Invoke-WebRequest -Uri $dlUrl -OutFile "source_win.zip"
+
+          if (Test-Path "tmp_win_extract") { Remove-Item -Recurse -Force "tmp_win_extract" }
+          Expand-Archive -Path "source_win.zip" -DestinationPath "tmp_win_extract" -Force
+
+          if (-not (Test-Path "tmp_win_extract/TextProWin11/TextProWin11.csproj")) {
+            throw "Expected TextProWin11/TextProWin11.csproj not found in archive."
+          }
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish Single-File Windows 11 x64 EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          dotnet publish tmp_win_extract/TextProWin11/TextProWin11.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -o publish_win11
+
+      - name: Capture Windows 11 UI Screenshots
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          .\publish_win11\TextPro.exe --capture-screenshots win11-screenshots
+          Get-ChildItem win11-screenshots
+
+      - name: Commit UI Screenshots to Repository
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add win11-screenshots/*.png
+          if (-not [string]::IsNullOrWhiteSpace((git status --porcelain))) {
+            git commit -m "chore: update Windows 11 UI test screenshots"
+            git push
+          }
+
+      - name: Upload Windows 11 x64 Portable EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: TextPro-Win11-x64
+          path: publish_win11/TextPro.exe
+          if-no-files-found: error
+
+      - name: Upload Windows 11 UI Screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: TextPro-Win11-Screenshots
+          path: win11-screenshots/*.png
+          if-no-files-found: error
