@@ -1,1 +1,51 @@
 
+name: Deploy TextPro Web to GitHub Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      drive_file_id:
+        description: 'Google Drive File ID of TextProWeb zip'
+        required: true
+        default: '1Z8vzB6BCWqynaefzngCUCQacv2O2pGCW'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download TextProWeb zip from Google Drive
+        env:
+          FILE_ID: ${{ github.event.inputs.drive_file_id }}
+        run: |
+          DL_HOST="drive.usercontent.google.com"
+          DL_URL="https://${DL_HOST}/download?id=${FILE_ID}&export=download&confirm=t"
+          curl -fSL "$DL_URL" -o web.zip
+          mkdir -p site
+          unzip -o web.zip -d extracted
+          cp extracted/TextProWeb/index.html site/index.html
+          touch site/.nojekyll
+          ls -lh site/
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './site'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
