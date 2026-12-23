@@ -1,1 +1,91 @@
+name: Build TextPro Android APK
 
+on:
+  workflow_dispatch:
+    inputs:
+      drive_file_id:
+        description: "Google Drive File ID of TextProAndroid.zip"
+        required: true
+        type: string
+      build_type:
+        description: "Build variant (release recommended for smallest signed APK)"
+        required: false
+        default: "release"
+        type: choice
+        options:
+          - release
+          - debug
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download & Extract Source Zip from Google Drive
+        env:
+          FILE_ID: ${{ github.event.inputs.drive_file_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FILE_ID" ]; then
+            echo "Error: drive_file_id is empty."
+            exit 1
+          fi
+          URL="https://drive.usercontent.google.com/download?id=${FILE_ID}&export=download&confirm=t"
+          echo "Downloading archive from Google Drive..."
+          curl -fSL "$URL" -o source.zip
+
+          echo "Validating zip archive..."
+          if ! unzip -tq source.zip; then
+            echo "Error: Downloaded file is not a valid zip archive. Check that Drive sharing is set to Anyone with the link (Viewer)."
+            head -c 500 source.zip || true
+            exit 1
+          fi
+
+          rm -rf tmp_extract
+          mkdir -p tmp_extract
+          unzip -q source.zip -d tmp_extract
+
+          if [ ! -d "tmp_extract/TextProAndroid" ]; then
+            echo "Error: Expected top-level directory TextProAndroid/ not found in archive."
+            ls -la tmp_extract
+            exit 1
+          fi
+
+          cp -rf tmp_extract/TextProAndroid/. .
+          rm -rf tmp_extract source.zip
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Ensure Gradle Wrapper
+        run: |
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.7
+          fi
+          chmod +x ./gradlew
+
+      - name: Build APK
+        run: |
+          if [ "${{ github.event.inputs.build_type }}" = "debug" ]; then
+            ./gradlew assembleDebug --no-daemon
+          else
+            ./gradlew assembleRelease --no-daemon
+          fi
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TextProAndroid-${{ github.event.inputs.build_type }}-apk
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
