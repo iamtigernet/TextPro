@@ -1,0 +1,163 @@
+name: Build and Publish TextPro Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag'
+        required: true
+        default: 'v1.2.0'
+      docs_drive_id:
+        description: 'Drive ID of TextProDocs zip'
+        required: true
+        default: '1bKFqQIbESYB9HFIst5twCSgjDU6xz-RU'
+      android_drive_id:
+        description: 'Drive ID of TextProAndroid zip'
+        required: true
+        default: '1nYrUWI5pVAO6mUiVx9JpL_9CYcZVWoV0'
+      win11_drive_id:
+        description: 'Drive ID of TextProWin11 zip'
+        required: true
+        default: '1vZ0oBKtSoQihexeK1Hd0Q2l8QPFf1Mkg'
+      web_drive_id:
+        description: 'Drive ID of TextProWeb zip'
+        required: true
+        default: '1rdWt75kRAmWFbQ1pUmnmxy_vEeSktbC6'
+      ext_drive_id:
+        description: 'Drive ID of TextProExtension zip'
+        required: true
+        default: '1N6DYAasvBH2wAQyFXtIsYhsqrF8awiEh'
+
+permissions:
+  contents: write
+
+jobs:
+  update-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and commit open-source docs
+        env:
+          FILE_ID: ${{ github.event.inputs.docs_drive_id }}
+        run: |
+          set -euo pipefail
+          DL_HOST="drive.usercontent.google.com"
+          DL_URL="https://${DL_HOST}/download?id=${FILE_ID}&export=download&confirm=t"
+          curl -fSL "$DL_URL" -o docs.zip
+          unzip -o docs.zip -d .
+          rm -f docs.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add README.md LICENSE CHANGELOG.md
+          git diff --cached --quiet || (git commit -m "docs: update README, LICENSE and CHANGELOG for ${{ github.event.inputs.tag }}" && git push)
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and extract Android source
+        env:
+          FILE_ID: ${{ github.event.inputs.android_drive_id }}
+        run: |
+          set -euo pipefail
+          DL_HOST="drive.usercontent.google.com"
+          DL_URL="https://${DL_HOST}/download?id=${FILE_ID}&export=download&confirm=t"
+          curl -fSL "$DL_URL" -o android.zip
+          unzip -q android.zip -d tmp_android
+          cp -rf tmp_android/TextProAndroid/. .
+          rm -rf tmp_android android.zip
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build signed Release APK
+        run: |
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.7
+          fi
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon
+          APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          cp "$APK_PATH" TextPro-Android-arm64.apk
+          ls -lh TextPro-Android-arm64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asset-android
+          path: TextPro-Android-arm64.apk
+
+  build-win11:
+    runs-on: windows-latest
+    steps:
+      - name: Download and build Windows 11 x64 Lite EXE
+        shell: pwsh
+        env:
+          FILE_ID: ${{ github.event.inputs.win11_drive_id }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dlHost = "drive.usercontent.google.com"
+          $dlUrl = "https://" + $dlHost + "/download?id=" + $env:FILE_ID + "&export=download&confirm=t"
+          Invoke-WebRequest -Uri $dlUrl -OutFile "win11.zip"
+          Expand-Archive -Path "win11.zip" -DestinationPath "tmp_win" -Force
+          dotnet build tmp_win/TextProWin11/TextProWin11.csproj -c Release -o publish_win11
+          Compress-Archive -Path "publish_win11/TextPro.exe" -DestinationPath "TextPro-Win11-x64.zip" -Force
+          Get-Item TextPro-Win11-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asset-win11
+          path: TextPro-Win11-x64.zip
+
+  package-web-ext:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Package Web Offline HTML and Extension ZIP
+        env:
+          WEB_ID: ${{ github.event.inputs.web_drive_id }}
+          EXT_ID: ${{ github.event.inputs.ext_drive_id }}
+        run: |
+          set -euo pipefail
+          DL_HOST="drive.usercontent.google.com"
+          curl -fSL "https://${DL_HOST}/download?id=${WEB_ID}&export=download&confirm=t" -o web.zip
+          unzip -q web.zip -d tmp_web
+          cp tmp_web/TextProWeb/index.html TextPro-Web-Offline.html
+          curl -fSL "https://${DL_HOST}/download?id=${EXT_ID}&export=download&confirm=t" -o TextPro-Extension-MV3.zip
+          ls -lh TextPro-Web-Offline.html TextPro-Extension-MV3.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asset-web-ext
+          path: |
+            TextPro-Web-Offline.html
+            TextPro-Extension-MV3.zip
+
+  publish-release:
+    needs: [update-docs, build-android, build-win11, package-web-ext]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate checksums and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum TextPro-Android-arm64.apk TextPro-Win11-x64.zip TextPro-Extension-MV3.zip TextPro-Web-Offline.html > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          cd ..
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          git push origin ":refs/tags/$TAG" 2>/dev/null || true
+          gh release create "$TAG" \
+            --title "TextPro ${TAG} (2026-12-23)" \
+            --notes-file CHANGELOG.md \
+            release-assets/TextPro-Android-arm64.apk \
+            release-assets/TextPro-Win11-x64.zip \
+            release-assets/TextPro-Extension-MV3.zip \
+            release-assets/TextPro-Web-Offline.html \
+            release-assets/SHA256SUMS.txt
