@@ -7,7 +7,7 @@ on:
       drive_file_id:
         description: 'Google Drive File ID of TextProWeb zip'
         required: true
-        default: '1Z8vzB6BCWqynaefzngCUCQacv2O2pGCW'
+        default: '191NE0Tl2H0udLXby8j91mL7q9h6F__sR'
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
           curl -fSL "$DL_URL" -o web.zip
           mkdir -p site
           unzip -o web.zip -d extracted
-          cp extracted/TextProWeb/index.html site/index.html
+          cp -r extracted/TextProWeb/. site/
           touch site/.nojekyll
           ls -lh site/
 
