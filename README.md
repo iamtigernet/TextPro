@@ -1,7 +1,7 @@
 # TextPro 中文文本批处理工具
 
 > 致敬经典《TextPro 中文文本批处理程序》的跨平台免费开源重制与增强版。  
-> 当前版本：**v1.2.0**（发布日期：2026-12-23）｜ 全程本地离线运行，零数据上传
+> 当前版本：**v2.0.0**（发布日期：2026-12-23）｜ 全程本地离线运行，零数据上传
 
 [![在线体验](https://img.shields.io/badge/在线网页版-即开即用-0D7377?style=flat-square)](https://iamtigernet.github.io/TextPro/)
 [![Releases](https://img.shields.io/github/v/release/iamtigernet/TextPro?style=flat-square&label=最新版本)](https://github.com/iamtigernet/TextPro/releases/latest)
@@ -58,3 +58,10 @@
 
 - 问题反馈与功能建议请提交至 [GitHub Issues](https://github.com/iamtigernet/TextPro/issues)。
 - 本项目采用 **MIT License** 开源，欢迎学习、使用与二次开发。
+
+## 历史版本保留（可随时访问）
+
+| 版本 | 在线网页版 | GitHub Release 下载 | 说明 |
+| :--- | :--- | :--- | :--- |
+| **v2.0.0（最新）** | https://iamtigernet.github.io/TextPro/ | https://github.com/iamtigernet/TextPro/releases/tag/v2.0.0 | 全平台现代界面重构 + 移动浏览器自适应 + 流水线/悬浮TTS/深浅主题 |
+| **v1.2.0（经典版）** | https://iamtigernet.github.io/TextPro/v1.2/ | https://github.com/iamtigernet/TextPro/releases/tag/v1.2.0 | 经典分栏界面 + Calibre 5059 条增强简繁词库 |
